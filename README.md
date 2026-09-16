@@ -1,0 +1,32 @@
+# Screen Recorder App
+
+A WPF desktop screen recorder for Windows, built with .NET 9 and [ScreenRecorderLib](https://github.com/sskodje/ScreenRecorderLib), styled with [MaterialDesignInXaml](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit).
+
+## Features
+
+- **Screen capture to MP4** — Start, pause/resume and stop recording via [ScreenRecorderLib](https://github.com/sskodje/ScreenRecorderLib), with the output path chosen through a save-file dialog.
+- **Live recording status** — a status dot and elapsed-time readout reflect the recorder's current state (idle, recording, paused).
+- **Material Design theming** — eight accent-color swatches (Deep Purple, Indigo, Blue, Teal, Green, Orange, Pink, Red) and a light/dark toggle restyle the entire UI instantly at runtime.
+- **Themed window frame** — a single custom header (no duplicate OS title bar) with its own minimize/maximize/restore/close buttons, matching the selected Material accent color; the window border is also tinted to match via the Windows 11 DWM API.
+- **Custom app icon** — a red "record dot" icon used both in the header and as the window/taskbar icon.
+
+## Screenshots
+
+| Light theme | Dark theme |
+|---|---|
+| ![Light theme, Deep Purple accent](screenshots/light-theme.png) | ![Dark theme, Teal accent](screenshots/dark-theme.png) |
+
+## Tech stack
+
+- .NET 9 / WPF (`net9.0-windows`, x64)
+- [ScreenRecorderLib](https://www.nuget.org/packages/ScreenRecorderLib) — screen capture engine
+- [MaterialDesignThemes](https://www.nuget.org/packages/MaterialDesignThemes) / MaterialDesignColors — Material Design theming
+- `WindowChrome` + Windows 11 `DwmSetWindowAttribute` — frameless custom window chrome
+
+## Running
+
+```bash
+dotnet run --project ScreenRecorderApp.csproj
+```
+
+Requires Windows 10/11 x64. The themed window border requires Windows 11 (build 22000+); on older Windows the app still runs with the default (untinted) frame.
