@@ -73,7 +73,7 @@
                     <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="0,0,6,0"/>
                     <ToggleButton x:Name="DarkModeToggle" VerticalAlignment="Center"
                                   Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                  Click="DarkModeToggle_Click" ToolTip="Toggle dark mode"/>
+                                  Checked="DarkModeToggle_Toggled" Unchecked="DarkModeToggle_Toggled" ToolTip="Toggle dark mode"/>
                     <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="6,0,20,0"/>
 
                     <Button Style="{StaticResource MaterialDesignIconButton}" Width="40" Height="52" Padding="0"

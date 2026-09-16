@@ -52,7 +52,7 @@ public partial class MainWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
-    private void DarkModeToggle_Click(object sender, RoutedEventArgs e)
+    private void DarkModeToggle_Toggled(object sender, RoutedEventArgs e)
     {
         Theme theme = _paletteHelper.GetTheme();
         theme.SetBaseTheme(DarkModeToggle.IsChecked == true ? BaseTheme.Dark : BaseTheme.Light);
