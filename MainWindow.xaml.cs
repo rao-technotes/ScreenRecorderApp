@@ -32,6 +32,8 @@ public partial class MainWindow : Window
             ElapsedTextBlock.Text = (DateTime.Now - _recordingStarted).ToString(@"hh\:mm\:ss");
 
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
+
+        SourceInitialized += (_, _) => ApplyTitleBarTheme();
     }
 
     private void DarkModeToggle_Click(object sender, RoutedEventArgs e)
@@ -39,6 +41,8 @@ public partial class MainWindow : Window
         Theme theme = _paletteHelper.GetTheme();
         theme.SetBaseTheme(DarkModeToggle.IsChecked == true ? BaseTheme.Dark : BaseTheme.Light);
         _paletteHelper.SetTheme(theme);
+
+        ApplyTitleBarTheme();
     }
 
     private void SwatchButton_Click(object sender, RoutedEventArgs e)
@@ -51,6 +55,13 @@ public partial class MainWindow : Window
         _paletteHelper.SetTheme(theme);
 
         HighlightSelectedSwatch(button);
+        ApplyTitleBarTheme();
+    }
+
+    private void ApplyTitleBarTheme()
+    {
+        if (FindResource("MaterialDesign.Brush.Primary.Dark") is SolidColorBrush brush)
+            TitleBarHelper.Apply(this, brush.Color, DarkModeToggle.IsChecked == true);
     }
 
     private void HighlightSelectedSwatch(Button selected)
