@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
@@ -34,7 +35,22 @@ public partial class MainWindow : Window
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
 
         SourceInitialized += (_, _) => ApplyTitleBarTheme();
+        StateChanged += (_, _) => MaximizeRestoreIcon.Kind = WindowState == WindowState.Maximized
+            ? PackIconKind.WindowRestore
+            : PackIconKind.WindowMaximize;
     }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+            SystemCommands.RestoreWindow(this);
+        else
+            SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     private void DarkModeToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -61,7 +77,7 @@ public partial class MainWindow : Window
     private void ApplyTitleBarTheme()
     {
         if (FindResource("MaterialDesign.Brush.Primary.Dark") is SolidColorBrush brush)
-            TitleBarHelper.Apply(this, brush.Color, DarkModeToggle.IsChecked == true);
+            TitleBarHelper.Apply(this, brush.Color);
     }
 
     private void HighlightSelectedSwatch(Button selected)

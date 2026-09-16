@@ -5,12 +5,41 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ScreenRecorderApp"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
         Title="Screen Recorder" Height="600" Width="480"
-        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        MinWidth="440" MinHeight="520"
+        WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource MaterialDesignPaper}"
         TextElement.Foreground="{DynamicResource MaterialDesignBody}"
         FontFamily="{materialDesign:MaterialDesignFont}">
+    <Window.Icon>
+        <DrawingImage>
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#E53935">
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="16,16" RadiusX="15" RadiusY="15"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="White">
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="16,16" RadiusX="6" RadiusY="6"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+    </Window.Icon>
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="52"
+                             CornerRadius="0"
+                             GlassFrameThickness="0"
+                             ResizeBorderThickness="6"
+                             UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
     <Window.Resources>
         <Style x:Key="SwatchButton" TargetType="Button">
             <Setter Property="Width" Value="30"/>
@@ -33,17 +62,32 @@
     </Window.Resources>
 
     <DockPanel>
-        <materialDesign:ColorZone Mode="PrimaryDark" Padding="16,14" DockPanel.Dock="Top"
+        <materialDesign:ColorZone Mode="PrimaryDark" Height="52" Padding="16,0" DockPanel.Dock="Top"
                                    materialDesign:ElevationAssist.Elevation="Dp4">
-            <DockPanel>
-                <materialDesign:PackIcon Kind="RecordCircleOutline" Width="26" Height="26" VerticalAlignment="Center"/>
-                <TextBlock Text="Screen Recorder" FontSize="19" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="18" Height="18" Opacity="0.85"/>
-                    <ToggleButton x:Name="DarkModeToggle" Margin="6,0" VerticalAlignment="Center"
+            <DockPanel LastChildFill="True">
+                <materialDesign:PackIcon Kind="Record" Width="20" Height="20" VerticalAlignment="Center" Foreground="#FF5252"/>
+                <TextBlock Text="Screen Recorder" FontSize="16" FontWeight="Medium" VerticalAlignment="Center" Margin="10,0,0,0"/>
+
+                <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Stretch"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="0,0,6,0"/>
+                    <ToggleButton x:Name="DarkModeToggle" VerticalAlignment="Center"
                                   Style="{StaticResource MaterialDesignSwitchToggleButton}"
                                   Click="DarkModeToggle_Click" ToolTip="Toggle dark mode"/>
-                    <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="18" Height="18" Opacity="0.85"/>
+                    <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="6,0,20,0"/>
+
+                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="40" Height="52" Padding="0"
+                            Click="MinimizeButton_Click" ToolTip="Minimize">
+                        <materialDesign:PackIcon Kind="WindowMinimize" Width="14" Height="14"/>
+                    </Button>
+                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="40" Height="52" Padding="0"
+                            Click="MaximizeRestoreButton_Click" ToolTip="Maximize">
+                        <materialDesign:PackIcon x:Name="MaximizeRestoreIcon" Kind="WindowMaximize" Width="14" Height="14"/>
+                    </Button>
+                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="40" Height="52" Padding="0"
+                            Click="CloseButton_Click" ToolTip="Close">
+                        <materialDesign:PackIcon Kind="WindowClose" Width="15" Height="15"/>
+                    </Button>
                 </StackPanel>
             </DockPanel>
         </materialDesign:ColorZone>
