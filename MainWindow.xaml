@@ -4,36 +4,98 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ScreenRecorderApp"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         mc:Ignorable="d"
-        Title="Screen Recorder" Height="320" Width="480"
-        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen">
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        Title="Screen Recorder" Height="600" Width="480"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource MaterialDesignPaper}"
+        TextElement.Foreground="{DynamicResource MaterialDesignBody}"
+        FontFamily="{materialDesign:MaterialDesignFont}">
+    <Window.Resources>
+        <Style x:Key="SwatchButton" TargetType="Button">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Ellipse Fill="{TemplateBinding Background}"
+                                 Stroke="{TemplateBinding BorderBrush}"
+                                 StrokeThickness="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=BorderThickness.Left}"
+                                 Margin="-4"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
-        <TextBlock Grid.Row="0" Text="Screen Recorder" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/>
+    <DockPanel>
+        <materialDesign:ColorZone Mode="PrimaryDark" Padding="16,14" DockPanel.Dock="Top"
+                                   materialDesign:ElevationAssist.Elevation="Dp4">
+            <DockPanel>
+                <materialDesign:PackIcon Kind="RecordCircleOutline" Width="26" Height="26" VerticalAlignment="Center"/>
+                <TextBlock Text="Screen Recorder" FontSize="19" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="18" Height="18" Opacity="0.85"/>
+                    <ToggleButton x:Name="DarkModeToggle" Margin="6,0" VerticalAlignment="Center"
+                                  Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                                  Click="DarkModeToggle_Click" ToolTip="Toggle dark mode"/>
+                    <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="18" Height="18" Opacity="0.85"/>
+                </StackPanel>
+            </DockPanel>
+        </materialDesign:ColorZone>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-            <TextBlock Text="Save to:" VerticalAlignment="Center" Width="60"/>
-            <TextBox x:Name="OutputPathTextBox" Width="300" IsReadOnly="True" VerticalContentAlignment="Center"/>
-            <Button x:Name="BrowseButton" Content="Browse..." Width="70" Margin="8,0,0,0" Click="BrowseButton_Click"/>
+        <StackPanel Margin="24,20">
+            <TextBlock Text="THEME COLOR" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7" Margin="2,0,0,10"/>
+            <StackPanel x:Name="SwatchPanel" Orientation="Horizontal" Margin="0,0,0,24">
+                <Button Style="{StaticResource SwatchButton}" Background="#673AB7" Tag="DeepPurple" ToolTip="Deep Purple" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#3F51B5" Tag="Indigo" ToolTip="Indigo" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#2196F3" Tag="Blue" ToolTip="Blue" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#009688" Tag="Teal" ToolTip="Teal" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#4CAF50" Tag="Green" ToolTip="Green" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#FF9800" Tag="Orange" ToolTip="Orange" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#E91E63" Tag="Pink" ToolTip="Pink" Click="SwatchButton_Click"/>
+                <Button Style="{StaticResource SwatchButton}" Background="#F44336" Tag="Red" ToolTip="Red" Click="SwatchButton_Click"/>
+            </StackPanel>
+
+            <materialDesign:Card Padding="20" materialDesign:ElevationAssist.Elevation="Dp2">
+                <StackPanel>
+                    <TextBlock Text="SAVE TO" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
+                    <Grid Margin="0,4,0,22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="OutputPathTextBox" Grid.Column="0" IsReadOnly="True"
+                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                 materialDesign:HintAssist.Hint="Output file"/>
+                        <Button x:Name="BrowseButton" Grid.Column="1" Content="BROWSE" Margin="10,0,0,0"
+                                Style="{StaticResource MaterialDesignOutlinedButton}" Click="BrowseButton_Click"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
+                        <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusTextBlock" Text="Idle" Margin="8,0,0,0" VerticalAlignment="Center" FontWeight="Medium"/>
+                        <TextBlock x:Name="ElapsedTextBlock" Text="00:00:00" Margin="24,0,0,0" VerticalAlignment="Center" FontFamily="Consolas" Opacity="0.75"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="StartButton" Content="START" Width="100" Height="36"
+                                Style="{StaticResource MaterialDesignRaisedButton}" Click="StartButton_Click"/>
+                        <Button x:Name="PauseButton" Content="PAUSE" Width="100" Height="36" Margin="12,0,0,0"
+                                Style="{StaticResource MaterialDesignOutlinedButton}" Click="PauseButton_Click" IsEnabled="False"/>
+                        <Button x:Name="StopButton" Content="STOP" Width="100" Height="36" Margin="12,0,0,0"
+                                Style="{StaticResource MaterialDesignOutlinedButton}" Click="StopButton_Click" IsEnabled="False"/>
+                    </StackPanel>
+                </StackPanel>
+            </materialDesign:Card>
+
+            <TextBlock Text="Material Design theming — pick a color above or toggle dark mode; changes apply instantly."
+                       Style="{StaticResource MaterialDesignCaptionTextBlock}" Opacity="0.6"
+                       TextWrapping="Wrap" Margin="4,16,4,0"/>
         </StackPanel>
-
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,16">
-            <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>
-            <TextBlock x:Name="StatusTextBlock" Text="Idle" Margin="8,0,0,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="ElapsedTextBlock" Text="00:00:00" Margin="24,0,0,0" VerticalAlignment="Center" FontFamily="Consolas"/>
-        </StackPanel>
-
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button x:Name="StartButton" Content="Start" Width="90" Height="32" Click="StartButton_Click"/>
-            <Button x:Name="PauseButton" Content="Pause" Width="90" Height="32" Margin="12,0,0,0" Click="PauseButton_Click" IsEnabled="False"/>
-            <Button x:Name="StopButton" Content="Stop" Width="90" Height="32" Margin="12,0,0,0" Click="StopButton_Click" IsEnabled="False"/>
-        </StackPanel>
-    </Grid>
+    </DockPanel>
 </Window>

@@ -1,7 +1,10 @@
 using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 using ScreenRecorderLib;
 
@@ -11,6 +14,7 @@ public partial class MainWindow : Window
 {
     private Recorder? _recorder;
     private readonly DispatcherTimer _elapsedTimer;
+    private readonly PaletteHelper _paletteHelper = new();
     private DateTime _recordingStarted;
     private string _outputPath = string.Empty;
 
@@ -26,6 +30,35 @@ public partial class MainWindow : Window
         _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _elapsedTimer.Tick += (_, _) =>
             ElapsedTextBlock.Text = (DateTime.Now - _recordingStarted).ToString(@"hh\:mm\:ss");
+
+        HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
+    }
+
+    private void DarkModeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        Theme theme = _paletteHelper.GetTheme();
+        theme.SetBaseTheme(DarkModeToggle.IsChecked == true ? BaseTheme.Dark : BaseTheme.Light);
+        _paletteHelper.SetTheme(theme);
+    }
+
+    private void SwatchButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Background: SolidColorBrush brush } button)
+            return;
+
+        Theme theme = _paletteHelper.GetTheme();
+        theme.SetPrimaryColor(brush.Color);
+        _paletteHelper.SetTheme(theme);
+
+        HighlightSelectedSwatch(button);
+    }
+
+    private void HighlightSelectedSwatch(Button selected)
+    {
+        foreach (var button in SwatchPanel.Children.OfType<Button>())
+            button.BorderBrush = Brushes.Transparent;
+
+        selected.BorderBrush = (Brush)FindResource("MaterialDesignBody");
     }
 
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
