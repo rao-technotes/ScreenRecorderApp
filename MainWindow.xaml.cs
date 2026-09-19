@@ -128,7 +128,12 @@ public partial class MainWindow : Window
         AudioDevicesTextBlock.Text = parts.Count > 0 ? string.Join('\n', parts) : "Audio off";
     }
 
-    private void AudioCheckBox_Changed(object sender, RoutedEventArgs e) => UpdateAudioCaption();
+    private void AudioCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        // Checked fires while InitializeComponent is still applying IsChecked="True", before later controls exist.
+        if (IsInitialized)
+            UpdateAudioCaption();
+    }
 
     /// <summary>Follows changes to the Windows default devices, re-pointing a running recording at the new ones.</summary>
     private void CheckAudioDevices()
