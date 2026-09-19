@@ -8,6 +8,7 @@ public sealed record MonitorInfo(string Label, string DeviceName, int Left, int 
 public static class MonitorHelper
 {
     private const uint MonitorInfoPrimary = 1;
+    private const uint WdaNone = 0;
     private const uint WdaExcludeFromCapture = 0x11;
 
     public static List<MonitorInfo> GetMonitors()
@@ -34,8 +35,12 @@ public static class MonitorHelper
             .ToList();
     }
 
-    /// <summary>Hides the window from screen capture so neither the preview nor the recording contains the recorder itself.</summary>
-    public static void ExcludeFromCapture(IntPtr hwnd) => SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture);
+    /// <summary>
+    /// Hides (or shows again) the window in every screen capture, including Snipping Tool, so the recording
+    /// doesn't contain the recorder itself. Only meant to be on while recording.
+    /// </summary>
+    public static void SetExcludedFromCapture(IntPtr hwnd, bool excluded) =>
+        SetWindowDisplayAffinity(hwnd, excluded ? WdaExcludeFromCapture : WdaNone);
 
     private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
 

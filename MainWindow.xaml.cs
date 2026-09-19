@@ -66,11 +66,7 @@ public partial class MainWindow : Window
 
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
 
-        SourceInitialized += (_, _) =>
-        {
-            ApplyTitleBarTheme();
-            MonitorHelper.ExcludeFromCapture(new WindowInteropHelper(this).Handle);
-        };
+        SourceInitialized += (_, _) => ApplyTitleBarTheme();
         StateChanged += (_, _) => MaximizeRestoreIcon.Kind = WindowState == WindowState.Maximized
             ? PackIconKind.WindowRestore
             : PackIconKind.WindowMaximize;
@@ -283,6 +279,9 @@ public partial class MainWindow : Window
         MicrophoneCheckBox.IsEnabled = idle;
         PauseButton.IsEnabled = !idle;
         StopButton.IsEnabled = !idle;
+
+        // Keep the recorder out of the video while recording, but let screenshots see it the rest of the time.
+        MonitorHelper.SetExcludedFromCapture(new WindowInteropHelper(this).Handle, excluded: !idle);
         if (idle)
             PauseButton.Content = "PAUSE";
     }
@@ -371,6 +370,8 @@ public partial class MainWindow : Window
         _recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         _recorder.OnRecordingComplete += Recorder_OnRecordingComplete;
 
+        // Hide the window before the first frame so it never appears in the video.
+        MonitorHelper.SetExcludedFromCapture(new WindowInteropHelper(this).Handle, excluded: true);
         _recorder.Record(_outputPath);
 
         _recordingStarted = DateTime.Now;
