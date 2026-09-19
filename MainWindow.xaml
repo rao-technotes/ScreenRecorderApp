@@ -148,7 +148,21 @@
                         <CheckBox x:Name="MicrophoneCheckBox" Content="Microphone" IsChecked="False" Checked="AudioCheckBox_Changed" Unchecked="AudioCheckBox_Changed"/>
                     </StackPanel>
                     <TextBlock x:Name="AudioDevicesTextBlock" Style="{StaticResource MaterialDesignCaptionTextBlock}"
-                               Opacity="0.65" TextTrimming="CharacterEllipsis" Margin="0,-14,0,20"/>
+                               Opacity="0.65" TextTrimming="CharacterEllipsis" Margin="0,-14,0,10"/>
+                    <Grid Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="SystemMeterLabel" Grid.Row="0" Text="System" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+                        <ProgressBar x:Name="SystemLevelBar" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="1" Height="6" Margin="0,3"/>
+                        <TextBlock x:Name="MicMeterLabel" Grid.Row="1" Text="Mic" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+                        <ProgressBar x:Name="MicLevelBar" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Height="6" Margin="0,3"/>
+                    </Grid>
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
                         <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>

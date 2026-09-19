@@ -9,6 +9,8 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
 using ScreenRecorderLib;
 using Drawing = System.Drawing;
 
@@ -20,7 +22,12 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _elapsedTimer;
     private readonly DispatcherTimer _previewTimer;
     private readonly DispatcherTimer _audioWatchTimer;
+    private readonly DispatcherTimer _meterTimer;
+    private readonly MMDeviceEnumerator _deviceEnumerator = new();
     private AudioDevices _audioDevices = new(null, null, null, null);
+    private MMDevice? _loopbackMeterDevice;
+    private MMDevice? _captureMeterDevice;
+    private WasapiCapture? _micMeterStream;
     private readonly PaletteHelper _paletteHelper = new();
     private readonly List<MonitorInfo> _monitors = MonitorHelper.GetMonitors();
     private DateTime _recordingStarted;
@@ -51,6 +58,11 @@ public partial class MainWindow : Window
         _audioDevices = GetDefaultAudioDevices();
         UpdateAudioCaption();
         _audioWatchTimer.Start();
+
+        _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _meterTimer.Tick += (_, _) => UpdateLevelMeters();
+        RefreshMeterDevices();
+        _meterTimer.Start();
 
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
 
@@ -126,6 +138,93 @@ public partial class MainWindow : Window
         if (MicrophoneCheckBox.IsChecked == true)
             parts.Add($"Mic: {_audioDevices.CaptureLabel ?? "no device"}");
         AudioDevicesTextBlock.Text = parts.Count > 0 ? string.Join('\n', parts) : "Audio off";
+
+        SystemMeterLabel.Visibility = SystemLevelBar.Visibility =
+            SystemAudioCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        MicMeterLabel.Visibility = MicLevelBar.Visibility =
+            MicrophoneCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        RefreshMeterDevices();
+    }
+
+    private void RefreshMeterDevices()
+    {
+        _loopbackMeterDevice?.Dispose();
+        _captureMeterDevice?.Dispose();
+        _loopbackMeterDevice = OpenMeterDevice(_audioDevices.LoopbackName, DataFlow.Render);
+        _captureMeterDevice = OpenMeterDevice(_audioDevices.CaptureName, DataFlow.Capture);
+        RestartMicMeterStream();
+    }
+
+    /// <summary>
+    /// Windows reports a microphone's peak level only while a stream is open on it, so hold one open (shared mode,
+    /// data discarded) for as long as the Microphone box is ticked. Render endpoints need no stream.
+    /// </summary>
+    private void RestartMicMeterStream()
+    {
+        if (_micMeterStream is not null)
+        {
+            try { _micMeterStream.StopRecording(); } catch (Exception) { }
+            _micMeterStream.Dispose();
+            _micMeterStream = null;
+        }
+
+        if (MicrophoneCheckBox.IsChecked != true || _captureMeterDevice is null)
+            return;
+
+        try
+        {
+            _micMeterStream = new WasapiCapture(_captureMeterDevice);
+            _micMeterStream.DataAvailable += (_, _) => { };
+            _micMeterStream.StartRecording();
+        }
+        catch (Exception)
+        {
+            _micMeterStream?.Dispose(); // e.g. microphone access blocked in Windows privacy settings
+            _micMeterStream = null;
+        }
+    }
+
+    private MMDevice? OpenMeterDevice(string? deviceId, DataFlow flow)
+    {
+        try
+        {
+            return deviceId is null
+                ? _deviceEnumerator.GetDefaultAudioEndpoint(flow, Role.Console)
+                : _deviceEnumerator.GetDevice(deviceId);
+        }
+        catch (Exception)
+        {
+            return null; // device unplugged between enumeration and open; the next device change refreshes it
+        }
+    }
+
+    /// <summary>Maps a 0..1 peak sample to a 0..1 bar length on a -60 dB..0 dB scale, so quiet sounds are still visible.</summary>
+    private static double PeakToBarValue(float peak) =>
+        peak <= 0f ? 0 : Math.Clamp((20 * Math.Log10(peak) + 60) / 60, 0, 1);
+
+    private static void SetMeter(ProgressBar bar, MMDevice? device)
+    {
+        double target = 0;
+        try
+        {
+            if (device is not null)
+                target = PeakToBarValue(device.AudioMeterInformation.MasterPeakValue);
+        }
+        catch (Exception)
+        {
+            // device went away; show silence until the watcher swaps in the new default
+        }
+
+        // Rise instantly, fall gradually so short blips stay visible.
+        bar.Value = target > bar.Value ? target : Math.Max(target, bar.Value - 0.06);
+    }
+
+    private void UpdateLevelMeters()
+    {
+        if (SystemLevelBar.Visibility == Visibility.Visible)
+            SetMeter(SystemLevelBar, _loopbackMeterDevice);
+        if (MicLevelBar.Visibility == Visibility.Visible)
+            SetMeter(MicLevelBar, _captureMeterDevice);
     }
 
     private void AudioCheckBox_Changed(object sender, RoutedEventArgs e)
