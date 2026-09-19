@@ -44,7 +44,7 @@
         <Style x:Key="SwatchButton" TargetType="Button">
             <Setter Property="Width" Value="30"/>
             <Setter Property="Height" Value="30"/>
-            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Margin" Value="6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="2"/>
@@ -70,11 +70,34 @@
 
                 <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Stretch"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="0,0,6,0"/>
-                    <ToggleButton x:Name="DarkModeToggle" VerticalAlignment="Center"
-                                  Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                  Checked="DarkModeToggle_Toggled" Unchecked="DarkModeToggle_Toggled" ToolTip="Toggle dark mode"/>
-                    <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="6,0,20,0"/>
+                    <materialDesign:PopupBox x:Name="ThemePopup" StaysOpen="True" PlacementMode="BottomAndAlignRightEdges"
+                                             VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Theme"
+                                             Foreground="{Binding RelativeSource={RelativeSource AncestorType=materialDesign:ColorZone}, Path=Foreground}">
+                        <materialDesign:PopupBox.ToggleContent>
+                            <materialDesign:PackIcon Kind="Palette" Width="20" Height="20"/>
+                        </materialDesign:PopupBox.ToggleContent>
+                        <StackPanel Margin="16,14" MinWidth="220" TextElement.Foreground="{DynamicResource MaterialDesignBody}">
+                            <TextBlock Text="THEME COLOR" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7" Margin="2,0,0,8"/>
+                            <UniformGrid x:Name="SwatchPanel" Columns="4" Margin="0,0,0,12">
+                                <Button Style="{StaticResource SwatchButton}" Background="#673AB7" Tag="DeepPurple" ToolTip="Deep Purple" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#3F51B5" Tag="Indigo" ToolTip="Indigo" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#2196F3" Tag="Blue" ToolTip="Blue" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#009688" Tag="Teal" ToolTip="Teal" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#4CAF50" Tag="Green" ToolTip="Green" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#FF9800" Tag="Orange" ToolTip="Orange" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#E91E63" Tag="Pink" ToolTip="Pink" Click="SwatchButton_Click"/>
+                                <Button Style="{StaticResource SwatchButton}" Background="#F44336" Tag="Red" ToolTip="Red" Click="SwatchButton_Click"/>
+                            </UniformGrid>
+                            <Separator Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="WeatherSunny" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="0,0,8,0"/>
+                                <ToggleButton x:Name="DarkModeToggle" VerticalAlignment="Center"
+                                              Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                                              Checked="DarkModeToggle_Toggled" Unchecked="DarkModeToggle_Toggled" ToolTip="Toggle dark mode"/>
+                                <materialDesign:PackIcon Kind="WeatherNight" VerticalAlignment="Center" Width="16" Height="16" Opacity="0.85" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </materialDesign:PopupBox>
 
                     <Button Style="{StaticResource MaterialDesignIconButton}" Width="40" Height="52" Padding="0"
                             Click="MinimizeButton_Click" ToolTip="Minimize">
@@ -93,18 +116,6 @@
         </materialDesign:ColorZone>
 
         <StackPanel Margin="24,20">
-            <TextBlock Text="THEME COLOR" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7" Margin="2,0,0,10"/>
-            <StackPanel x:Name="SwatchPanel" Orientation="Horizontal" Margin="0,0,0,24">
-                <Button Style="{StaticResource SwatchButton}" Background="#673AB7" Tag="DeepPurple" ToolTip="Deep Purple" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#3F51B5" Tag="Indigo" ToolTip="Indigo" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#2196F3" Tag="Blue" ToolTip="Blue" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#009688" Tag="Teal" ToolTip="Teal" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#4CAF50" Tag="Green" ToolTip="Green" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#FF9800" Tag="Orange" ToolTip="Orange" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#E91E63" Tag="Pink" ToolTip="Pink" Click="SwatchButton_Click"/>
-                <Button Style="{StaticResource SwatchButton}" Background="#F44336" Tag="Red" ToolTip="Red" Click="SwatchButton_Click"/>
-            </StackPanel>
-
             <materialDesign:Card Padding="20" materialDesign:ElevationAssist.Elevation="Dp2">
                 <StackPanel>
                     <TextBlock Text="SAVE TO" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
@@ -137,9 +148,6 @@
                 </StackPanel>
             </materialDesign:Card>
 
-            <TextBlock Text="Material Design theming — pick a color above or toggle dark mode; changes apply instantly."
-                       Style="{StaticResource MaterialDesignCaptionTextBlock}" Opacity="0.6"
-                       TextWrapping="Wrap" Margin="4,16,4,0"/>
         </StackPanel>
     </DockPanel>
 </Window>

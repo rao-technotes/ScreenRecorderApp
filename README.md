@@ -6,7 +6,7 @@ A WPF desktop screen recorder for Windows, built with .NET 9 and [ScreenRecorder
 
 - **Screen capture to MP4** — Start, pause/resume and stop recording via [ScreenRecorderLib](https://github.com/sskodje/ScreenRecorderLib), with the output path chosen through a save-file dialog.
 - **Live recording status** — a status dot and elapsed-time readout reflect the recorder's current state (idle, recording, paused).
-- **Material Design theming** — eight accent-color swatches (Deep Purple, Indigo, Blue, Teal, Green, Orange, Pink, Red) and a light/dark toggle restyle the entire UI instantly at runtime.
+- **Material Design theming** — eight accent-color swatches (Deep Purple, Indigo, Blue, Teal, Green, Orange, Pink, Red) and a light/dark toggle, tucked into a palette popover in the header, restyle the entire UI instantly at runtime.
 - **Themed window frame** — a single custom header (no duplicate OS title bar) with its own minimize/maximize/restore/close buttons, matching the selected Material accent color; the window border is also tinted to match via the Windows 11 DWM API.
 - **Custom app icon** — a red "record dot" icon used both in the header and as the window/taskbar icon.
 
