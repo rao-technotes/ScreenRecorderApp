@@ -7,8 +7,8 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="Screen Recorder" Height="600" Width="480"
-        MinWidth="440" MinHeight="520"
+        Title="Screen Recorder" Height="780" Width="480"
+        MinWidth="440" MinHeight="720"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource MaterialDesignPaper}"
         TextElement.Foreground="{DynamicResource MaterialDesignBody}"
@@ -130,6 +130,23 @@
                         <Button x:Name="BrowseButton" Grid.Column="1" Content="BROWSE" Margin="10,0,0,0"
                                 Style="{StaticResource MaterialDesignOutlinedButton}" Click="BrowseButton_Click"/>
                     </Grid>
+
+                    <TextBlock Text="SCREEN" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
+                    <ComboBox x:Name="ScreenComboBox" Margin="0,4,0,14" DisplayMemberPath="Label"
+                              Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                              materialDesign:HintAssist.Hint="Screen to record"
+                              SelectionChanged="ScreenComboBox_SelectionChanged"/>
+
+                    <Border Height="150" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,14"
+                            Background="{DynamicResource MaterialDesignDivider}">
+                        <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="LowQuality"/>
+                    </Border>
+
+                    <TextBlock Text="AUDIO" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,22">
+                        <CheckBox x:Name="SystemAudioCheckBox" Content="System audio" IsChecked="True" Margin="0,0,24,0"/>
+                        <CheckBox x:Name="MicrophoneCheckBox" Content="Microphone" IsChecked="False"/>
+                    </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
                         <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>

@@ -2,12 +2,15 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 using ScreenRecorderLib;
+using Drawing = System.Drawing;
 
 namespace ScreenRecorderApp;
 
@@ -15,7 +18,9 @@ public partial class MainWindow : Window
 {
     private Recorder? _recorder;
     private readonly DispatcherTimer _elapsedTimer;
+    private readonly DispatcherTimer _previewTimer;
     private readonly PaletteHelper _paletteHelper = new();
+    private readonly List<MonitorInfo> _monitors = MonitorHelper.GetMonitors();
     private DateTime _recordingStarted;
     private string _outputPath = string.Empty;
 
@@ -32,12 +37,102 @@ public partial class MainWindow : Window
         _elapsedTimer.Tick += (_, _) =>
             ElapsedTextBlock.Text = (DateTime.Now - _recordingStarted).ToString(@"hh\:mm\:ss");
 
+        ScreenComboBox.ItemsSource = _monitors;
+        ScreenComboBox.SelectedIndex = Math.Max(0, _monitors.FindIndex(m => m.Label.Contains("(main)")));
+
+        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _previewTimer.Tick += (_, _) => UpdatePreview();
+        _previewTimer.Start();
+
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
 
-        SourceInitialized += (_, _) => ApplyTitleBarTheme();
+        SourceInitialized += (_, _) =>
+        {
+            ApplyTitleBarTheme();
+            MonitorHelper.ExcludeFromCapture(new WindowInteropHelper(this).Handle);
+        };
         StateChanged += (_, _) => MaximizeRestoreIcon.Kind = WindowState == WindowState.Maximized
             ? PackIconKind.WindowRestore
             : PackIconKind.WindowMaximize;
+    }
+
+    private void ScreenComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
+
+    private void UpdatePreview()
+    {
+        if (ScreenComboBox.SelectedItem is not MonitorInfo monitor || WindowState == WindowState.Minimized)
+            return;
+
+        int previewWidth = 480;
+        int previewHeight = Math.Max(1, previewWidth * monitor.Height / monitor.Width);
+
+        using var full = new Drawing.Bitmap(monitor.Width, monitor.Height);
+        using (var g = Drawing.Graphics.FromImage(full))
+            g.CopyFromScreen(monitor.Left, monitor.Top, 0, 0, full.Size);
+
+        using var scaled = new Drawing.Bitmap(full, previewWidth, previewHeight);
+        IntPtr hBitmap = scaled.GetHbitmap();
+        try
+        {
+            var source = Imaging.CreateBitmapSourceFromHBitmap(
+                hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            source.Freeze();
+            PreviewImage.Source = source;
+        }
+        finally
+        {
+            DeleteObject(hBitmap);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    private RecorderOptions BuildRecorderOptions()
+    {
+        var monitor = (MonitorInfo)ScreenComboBox.SelectedItem;
+
+        var audioSources = new List<AudioSourceBase>();
+        if (SystemAudioCheckBox.IsChecked == true)
+        {
+            var devices = Recorder.GetSystemAudioLoopbackDevices();
+            var device = devices.FirstOrDefault(d => d.IsDefaultDevice) ?? devices.FirstOrDefault();
+            if (device is not null)
+                audioSources.Add(new LoopbackAudioSource { DeviceName = device.DeviceName });
+        }
+        if (MicrophoneCheckBox.IsChecked == true)
+        {
+            var devices = Recorder.GetSystemAudioCaptureDevices();
+            var device = devices.FirstOrDefault(d => d.IsDefaultDevice) ?? devices.FirstOrDefault();
+            if (device is not null)
+                audioSources.Add(new CaptureAudioSource { DeviceName = device.DeviceName });
+        }
+
+        return new RecorderOptions
+        {
+            SourceOptions = new SourceOptions
+            {
+                RecordingSources = new List<RecordingSourceBase> { new DisplayRecordingSource(monitor.DeviceName) }
+            },
+            AudioOptions = new AudioOptions
+            {
+                IsAudioEnabled = audioSources.Count > 0,
+                AudioSources = audioSources
+            }
+        };
+    }
+
+    private void SetRecordingControlsEnabled(bool idle)
+    {
+        StartButton.IsEnabled = idle;
+        BrowseButton.IsEnabled = idle;
+        ScreenComboBox.IsEnabled = idle;
+        SystemAudioCheckBox.IsEnabled = idle;
+        MicrophoneCheckBox.IsEnabled = idle;
+        PauseButton.IsEnabled = !idle;
+        StopButton.IsEnabled = !idle;
+        if (idle)
+            PauseButton.Content = "PAUSE";
     }
 
     private void MinimizeButton_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -110,7 +205,16 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        _recorder = Recorder.CreateRecorder();
+        try
+        {
+            _recorder = Recorder.CreateRecorder(BuildRecorderOptions());
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not start recording:\n{ex.Message}", "Recording Failed",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
         _recorder.OnStatusChanged += Recorder_OnStatusChanged;
         _recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         _recorder.OnRecordingComplete += Recorder_OnRecordingComplete;
@@ -120,10 +224,7 @@ public partial class MainWindow : Window
         _recordingStarted = DateTime.Now;
         _elapsedTimer.Start();
 
-        StartButton.IsEnabled = false;
-        BrowseButton.IsEnabled = false;
-        PauseButton.IsEnabled = true;
-        StopButton.IsEnabled = true;
+        SetRecordingControlsEnabled(idle: false);
     }
 
     private void PauseButton_Click(object sender, RoutedEventArgs e)
@@ -131,17 +232,17 @@ public partial class MainWindow : Window
         if (_recorder is null)
             return;
 
-        if (PauseButton.Content as string == "Pause")
+        if (PauseButton.Content as string == "PAUSE")
         {
             _recorder.Pause();
             _elapsedTimer.Stop();
-            PauseButton.Content = "Resume";
+            PauseButton.Content = "RESUME";
         }
         else
         {
             _recorder.Resume();
             _elapsedTimer.Start();
-            PauseButton.Content = "Pause";
+            PauseButton.Content = "PAUSE";
         }
     }
 
@@ -150,11 +251,7 @@ public partial class MainWindow : Window
         _recorder?.Stop();
         _elapsedTimer.Stop();
 
-        StartButton.IsEnabled = true;
-        BrowseButton.IsEnabled = true;
-        PauseButton.IsEnabled = false;
-        PauseButton.Content = "Pause";
-        StopButton.IsEnabled = false;
+        SetRecordingControlsEnabled(idle: true);
     }
 
     private void Recorder_OnStatusChanged(object? sender, RecordingStatusEventArgs e)
@@ -192,11 +289,7 @@ public partial class MainWindow : Window
             StatusTextBlock.Text = "Idle";
             StatusIndicator.Fill = Brushes.Gray;
 
-            StartButton.IsEnabled = true;
-            BrowseButton.IsEnabled = true;
-            PauseButton.IsEnabled = false;
-            PauseButton.Content = "Pause";
-            StopButton.IsEnabled = false;
+            SetRecordingControlsEnabled(idle: true);
 
             MessageBox.Show(this, $"Recording failed:\n{e.Error}", "Recording Failed",
                 MessageBoxButton.OK, MessageBoxImage.Error);
