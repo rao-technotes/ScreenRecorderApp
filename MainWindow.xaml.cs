@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private Recorder? _recorder;
     private readonly DispatcherTimer _elapsedTimer;
     private readonly DispatcherTimer _previewTimer;
+    private readonly DispatcherTimer _audioWatchTimer;
+    private AudioDevices _audioDevices = new(null, null, null, null);
     private readonly PaletteHelper _paletteHelper = new();
     private readonly List<MonitorInfo> _monitors = MonitorHelper.GetMonitors();
     private DateTime _recordingStarted;
@@ -43,6 +45,12 @@ public partial class MainWindow : Window
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _previewTimer.Tick += (_, _) => UpdatePreview();
         _previewTimer.Start();
+
+        _audioWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _audioWatchTimer.Tick += (_, _) => CheckAudioDevices();
+        _audioDevices = GetDefaultAudioDevices();
+        UpdateAudioCaption();
+        _audioWatchTimer.Start();
 
         HighlightSelectedSwatch((Button)SwatchPanel.Children[0]);
 
@@ -88,25 +96,65 @@ public partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr hObject);
 
+    private sealed record AudioDevices(string? LoopbackName, string? LoopbackLabel, string? CaptureName, string? CaptureLabel);
+
+    /// <summary>Resolves whatever Windows currently has as the default playback and microphone devices.</summary>
+    private static AudioDevices GetDefaultAudioDevices()
+    {
+        var loopbacks = Recorder.GetSystemAudioLoopbackDevices();
+        var captures = Recorder.GetSystemAudioCaptureDevices();
+        var loopback = loopbacks.FirstOrDefault(d => d.IsDefaultDevice) ?? loopbacks.FirstOrDefault();
+        var capture = captures.FirstOrDefault(d => d.IsDefaultDevice) ?? captures.FirstOrDefault();
+        return new AudioDevices(loopback?.DeviceName, loopback?.FriendlyName, capture?.DeviceName, capture?.FriendlyName);
+    }
+
+    private List<AudioSourceBase> BuildAudioSources(AudioDevices devices)
+    {
+        var sources = new List<AudioSourceBase>();
+        if (SystemAudioCheckBox.IsChecked == true && devices.LoopbackName is not null)
+            sources.Add(new LoopbackAudioSource { DeviceName = devices.LoopbackName });
+        if (MicrophoneCheckBox.IsChecked == true && devices.CaptureName is not null)
+            sources.Add(new CaptureAudioSource { DeviceName = devices.CaptureName });
+        return sources;
+    }
+
+    private void UpdateAudioCaption()
+    {
+        var parts = new List<string>();
+        if (SystemAudioCheckBox.IsChecked == true)
+            parts.Add($"System: {_audioDevices.LoopbackLabel ?? "no device"}");
+        if (MicrophoneCheckBox.IsChecked == true)
+            parts.Add($"Mic: {_audioDevices.CaptureLabel ?? "no device"}");
+        AudioDevicesTextBlock.Text = parts.Count > 0 ? string.Join('\n', parts) : "Audio off";
+    }
+
+    private void AudioCheckBox_Changed(object sender, RoutedEventArgs e) => UpdateAudioCaption();
+
+    /// <summary>Follows changes to the Windows default devices, re-pointing a running recording at the new ones.</summary>
+    private void CheckAudioDevices()
+    {
+        var devices = GetDefaultAudioDevices();
+        if (devices == _audioDevices)
+            return;
+
+        _audioDevices = devices;
+        UpdateAudioCaption();
+
+        if (_recorder?.Status is not (RecorderStatus.Recording or RecorderStatus.Paused))
+            return;
+
+        var options = new DynamicAudioOptions { AudioSources = BuildAudioSources(devices) };
+        if (!_recorder.GetDynamicOptionsBuilder().SetDynamicAudioOptions(options).Apply())
+            AudioDevicesTextBlock.Text += "\n(could not switch audio device)";
+    }
+
     private RecorderOptions BuildRecorderOptions()
     {
         var monitor = (MonitorInfo)ScreenComboBox.SelectedItem;
 
-        var audioSources = new List<AudioSourceBase>();
-        if (SystemAudioCheckBox.IsChecked == true)
-        {
-            var devices = Recorder.GetSystemAudioLoopbackDevices();
-            var device = devices.FirstOrDefault(d => d.IsDefaultDevice) ?? devices.FirstOrDefault();
-            if (device is not null)
-                audioSources.Add(new LoopbackAudioSource { DeviceName = device.DeviceName });
-        }
-        if (MicrophoneCheckBox.IsChecked == true)
-        {
-            var devices = Recorder.GetSystemAudioCaptureDevices();
-            var device = devices.FirstOrDefault(d => d.IsDefaultDevice) ?? devices.FirstOrDefault();
-            if (device is not null)
-                audioSources.Add(new CaptureAudioSource { DeviceName = device.DeviceName });
-        }
+        _audioDevices = GetDefaultAudioDevices();
+        UpdateAudioCaption();
+        var audioSources = BuildAudioSources(_audioDevices);
 
         return new RecorderOptions
         {

@@ -144,9 +144,11 @@
 
                     <TextBlock Text="AUDIO" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,22">
-                        <CheckBox x:Name="SystemAudioCheckBox" Content="System audio" IsChecked="True" Margin="0,0,24,0"/>
-                        <CheckBox x:Name="MicrophoneCheckBox" Content="Microphone" IsChecked="False"/>
+                        <CheckBox x:Name="SystemAudioCheckBox" Content="System audio" IsChecked="True" Margin="0,0,24,0" Checked="AudioCheckBox_Changed" Unchecked="AudioCheckBox_Changed"/>
+                        <CheckBox x:Name="MicrophoneCheckBox" Content="Microphone" IsChecked="False" Checked="AudioCheckBox_Changed" Unchecked="AudioCheckBox_Changed"/>
                     </StackPanel>
+                    <TextBlock x:Name="AudioDevicesTextBlock" Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                               Opacity="0.65" TextTrimming="CharacterEllipsis" Margin="0,-14,0,20"/>
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
                         <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>
