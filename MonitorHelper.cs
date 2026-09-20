@@ -42,6 +42,17 @@ public static class MonitorHelper
     public static void SetExcludedFromCapture(IntPtr hwnd, bool excluded) =>
         SetWindowDisplayAffinity(hwnd, excluded ? WdaExcludeFromCapture : WdaNone);
 
+    /// <summary>Screen rectangle of a window in physical pixels; false if it is minimized or gone.</summary>
+    public static bool TryGetWindowBounds(IntPtr hwnd, out System.Windows.Int32Rect bounds)
+    {
+        bounds = default;
+        if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetWindowRect(hwnd, out var r))
+            return false;
+
+        bounds = new System.Windows.Int32Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        return bounds.Width > 0 && bounds.Height > 0;
+    }
+
     private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
 
     [DllImport("user32.dll")]
@@ -49,6 +60,12 @@ public static class MonitorHelper
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFOEX info);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);

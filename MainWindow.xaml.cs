@@ -72,37 +72,145 @@ public partial class MainWindow : Window
             : PackIconKind.WindowMaximize;
     }
 
-    private void ScreenComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
+    private enum CaptureMode { Screen, Area, Web }
 
-    private void UpdatePreview()
+    private CaptureMode Mode =>
+        AreaModeRadio.IsChecked == true ? CaptureMode.Area :
+        WebModeRadio.IsChecked == true ? CaptureMode.Web : CaptureMode.Screen;
+
+    private Int32Rect? _region;          // selected area, in pixels relative to _regionDevice's monitor
+    private string? _regionDevice;
+    private BrowserWindow? _browserWindow;
+
+    private void ScreenComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ScreenComboBox.SelectedItem is not MonitorInfo monitor || WindowState == WindowState.Minimized)
+        // An area belongs to the screen it was drawn on.
+        if (_region is not null && (ScreenComboBox.SelectedItem as MonitorInfo)?.DeviceName != _regionDevice)
+        {
+            _region = null;
+            _regionDevice = null;
+            UpdateAreaText();
+        }
+
+        UpdatePreview();
+    }
+
+    private void CaptureMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized)
             return;
 
-        int previewWidth = 480;
-        int previewHeight = Math.Max(1, previewWidth * monitor.Height / monitor.Width);
+        var mode = Mode;
+        ScreenPanel.Visibility = mode == CaptureMode.Web ? Visibility.Collapsed : Visibility.Visible;
+        AreaPanel.Visibility = mode == CaptureMode.Area ? Visibility.Visible : Visibility.Collapsed;
+        WebPanel.Visibility = mode == CaptureMode.Web ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePreview();
+    }
 
-        using var full = new Drawing.Bitmap(monitor.Width, monitor.Height);
-        using (var g = Drawing.Graphics.FromImage(full))
-            g.CopyFromScreen(monitor.Left, monitor.Top, 0, 0, full.Size);
+    private void UpdateAreaText() =>
+        AreaTextBlock.Text = _region is Int32Rect r
+            ? $"{r.Width} × {r.Height} at ({r.X}, {r.Y})"
+            : "No area selected — whole screen";
 
-        using var scaled = new Drawing.Bitmap(full, previewWidth, previewHeight);
-        IntPtr hBitmap = scaled.GetHbitmap();
-        try
+    private async void SelectAreaButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ScreenComboBox.SelectedItem is not MonitorInfo monitor)
+            return;
+
+        // Get the recorder out of the way so it isn't in the frozen screenshot the area is drawn on.
+        _previewTimer.Stop();
+        Hide();
+        await Task.Delay(250);
+
+        var backdrop = ScreenCapture.Capture(monitor.Left, monitor.Top, monitor.Width, monitor.Height);
+        Int32Rect? selection = null;
+        if (backdrop is not null)
         {
-            var source = Imaging.CreateBitmapSourceFromHBitmap(
-                hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            source.Freeze();
-            PreviewImage.Source = source;
+            var selector = new RegionSelectorWindow(monitor, backdrop);
+            selector.ShowDialog();
+            selection = selector.Selection;
         }
-        finally
+
+        Show();
+        Activate();
+        _previewTimer.Start();
+
+        if (selection is not null)
         {
-            DeleteObject(hBitmap);
+            _region = selection;
+            _regionDevice = monitor.DeviceName;
+            UpdateAreaText();
+            UpdatePreview();
         }
     }
 
-    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr hObject);
+    private void UrlTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+            OpenSessionButton_Click(sender, e);
+    }
+
+    private void OpenSessionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!BrowserWindow.TryNormalizeUrl(UrlTextBox.Text, out _))
+        {
+            MessageBox.Show(this, "Paste a valid web address (for example a YouTube or meeting link).",
+                "Web session", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_browserWindow is null)
+        {
+            _browserWindow = new BrowserWindow(UrlTextBox.Text);
+            _browserWindow.Closed += (_, _) =>
+            {
+                _browserWindow = null;
+                SessionTextBlock.Text = "Session window closed. Press OPEN to start another.";
+                UpdatePreview();
+            };
+            _browserWindow.Show();
+        }
+        else
+        {
+            _browserWindow.Navigate(UrlTextBox.Text);
+            if (_browserWindow.WindowState == WindowState.Minimized)
+                _browserWindow.WindowState = WindowState.Normal;
+            _browserWindow.Activate();
+        }
+
+        SessionTextBlock.Text = "Session window is open. Sign in / pass any verification there, then press START.";
+    }
+
+    /// <summary>The desktop rectangle (physical pixels) the current mode records, used for the live preview.</summary>
+    private bool TryGetCaptureRect(out Int32Rect rect)
+    {
+        rect = default;
+        switch (Mode)
+        {
+            case CaptureMode.Web:
+                return _browserWindow is not null && MonitorHelper.TryGetWindowBounds(_browserWindow.Handle, out rect);
+
+            case CaptureMode.Area when _region is Int32Rect r && ScreenComboBox.SelectedItem is MonitorInfo m:
+                rect = new Int32Rect(m.Left + r.X, m.Top + r.Y, r.Width, r.Height);
+                return true;
+
+            default:
+                if (ScreenComboBox.SelectedItem is not MonitorInfo monitor)
+                    return false;
+                rect = new Int32Rect(monitor.Left, monitor.Top, monitor.Width, monitor.Height);
+                return true;
+        }
+    }
+
+    private void UpdatePreview()
+    {
+        if (WindowState == WindowState.Minimized)
+            return;
+
+        PreviewImage.Source = TryGetCaptureRect(out var rect)
+            ? ScreenCapture.Capture(rect.X, rect.Y, rect.Width, rect.Height, 480)
+            : null;
+    }
 
     private sealed record AudioDevices(string? LoopbackName, string? LoopbackLabel, string? CaptureName, string? CaptureLabel);
 
@@ -248,10 +356,28 @@ public partial class MainWindow : Window
             AudioDevicesTextBlock.Text += "\n(could not switch audio device)";
     }
 
-    private RecorderOptions BuildRecorderOptions()
+    private RecordingSourceBase BuildRecordingSource()
     {
         var monitor = (MonitorInfo)ScreenComboBox.SelectedItem;
 
+        switch (Mode)
+        {
+            case CaptureMode.Area when _region is Int32Rect r:
+                return new DisplayRecordingSource(monitor.DeviceName)
+                {
+                    SourceRect = new ScreenRect(r.X, r.Y, r.Width, r.Height)
+                };
+
+            case CaptureMode.Web:
+                return new WindowRecordingSource(_browserWindow!.Handle);
+
+            default:
+                return new DisplayRecordingSource(monitor.DeviceName);
+        }
+    }
+
+    private RecorderOptions BuildRecorderOptions()
+    {
         _audioDevices = GetDefaultAudioDevices();
         UpdateAudioCaption();
         var audioSources = BuildAudioSources(_audioDevices);
@@ -260,7 +386,7 @@ public partial class MainWindow : Window
         {
             SourceOptions = new SourceOptions
             {
-                RecordingSources = new List<RecordingSourceBase> { new DisplayRecordingSource(monitor.DeviceName) }
+                RecordingSources = new List<RecordingSourceBase> { BuildRecordingSource() }
             },
             AudioOptions = new AudioOptions
             {
@@ -275,6 +401,10 @@ public partial class MainWindow : Window
         StartButton.IsEnabled = idle;
         BrowseButton.IsEnabled = idle;
         ScreenComboBox.IsEnabled = idle;
+        ModePanel.IsEnabled = idle;
+        SelectAreaButton.IsEnabled = idle;
+        UrlTextBox.IsEnabled = idle;
+        OpenSessionButton.IsEnabled = idle;
         SystemAudioCheckBox.IsEnabled = idle;
         MicrophoneCheckBox.IsEnabled = idle;
         PauseButton.IsEnabled = !idle;
@@ -284,6 +414,12 @@ public partial class MainWindow : Window
         MonitorHelper.SetExcludedFromCapture(new WindowInteropHelper(this).Handle, excluded: !idle);
         if (idle)
             PauseButton.Content = "PAUSE";
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _browserWindow?.Close();
+        base.OnClosed(e);
     }
 
     private void MinimizeButton_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -352,6 +488,27 @@ public partial class MainWindow : Window
 
     private void StartButton_Click(object sender, RoutedEventArgs e)
     {
+        if (Mode == CaptureMode.Area && _region is null)
+        {
+            MessageBox.Show(this, "Press SELECT AREA and drag over the part of the screen to record.",
+                "Area recording", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (Mode == CaptureMode.Web)
+        {
+            if (_browserWindow is null)
+            {
+                MessageBox.Show(this, "Paste a link and press OPEN first. Sign in there if needed, then press START.",
+                    "Web session", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            // A minimized window has nothing to capture.
+            if (_browserWindow.WindowState == WindowState.Minimized)
+                _browserWindow.WindowState = WindowState.Normal;
+        }
+
         var directory = Path.GetDirectoryName(_outputPath);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);

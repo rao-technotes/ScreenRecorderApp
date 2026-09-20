@@ -131,11 +131,51 @@
                                 Style="{StaticResource MaterialDesignOutlinedButton}" Click="BrowseButton_Click"/>
                     </Grid>
 
-                    <TextBlock Text="SCREEN" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
-                    <ComboBox x:Name="ScreenComboBox" Margin="0,4,0,14" DisplayMemberPath="Label"
-                              Style="{StaticResource MaterialDesignOutlinedComboBox}"
-                              materialDesign:HintAssist.Hint="Screen to record"
-                              SelectionChanged="ScreenComboBox_SelectionChanged"/>
+                    <TextBlock Text="CAPTURE" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
+                    <StackPanel x:Name="ModePanel" Orientation="Horizontal" Margin="0,6,0,14">
+                        <RadioButton x:Name="ScreenModeRadio" Content="Screen" IsChecked="True" GroupName="CaptureMode" Margin="0,0,8,0"
+                                     Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"/>
+                        <RadioButton x:Name="AreaModeRadio" Content="Area" GroupName="CaptureMode" Margin="0,0,8,0"
+                                     Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"
+                                     ToolTip="Record only a rectangle you select"/>
+                        <RadioButton x:Name="WebModeRadio" Content="Web session" GroupName="CaptureMode"
+                                     Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"
+                                     ToolTip="Open a link (YouTube, a meeting or class URL) and record it"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ScreenPanel">
+                        <ComboBox x:Name="ScreenComboBox" Margin="0,0,0,14" DisplayMemberPath="Label"
+                                  Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                  materialDesign:HintAssist.Hint="Screen to record"
+                                  SelectionChanged="ScreenComboBox_SelectionChanged"/>
+                    </StackPanel>
+
+                    <Grid x:Name="AreaPanel" Margin="0,0,0,14" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="SelectAreaButton" Content="SELECT AREA" Click="SelectAreaButton_Click"
+                                Style="{StaticResource MaterialDesignOutlinedButton}"/>
+                        <TextBlock x:Name="AreaTextBlock" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center"
+                                   Opacity="0.75" TextTrimming="CharacterEllipsis" Text="No area selected — whole screen"/>
+                    </Grid>
+
+                    <StackPanel x:Name="WebPanel" Margin="0,0,0,14" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="UrlTextBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                     materialDesign:HintAssist.Hint="Paste a YouTube or session link"
+                                     KeyDown="UrlTextBox_KeyDown"/>
+                            <Button x:Name="OpenSessionButton" Grid.Column="1" Content="OPEN" Margin="10,0,0,0"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}" Click="OpenSessionButton_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="SessionTextBlock" Margin="2,8,0,0" Opacity="0.65" FontSize="12" TextWrapping="Wrap"
+                                   Text="Opens in its own window. Sign in or pass any verification there yourself, then press START — only that window is recorded."/>
+                    </StackPanel>
 
                     <Border Height="150" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,14"
                             Background="{DynamicResource MaterialDesignDivider}">
