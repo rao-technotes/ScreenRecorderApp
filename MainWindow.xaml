@@ -7,8 +7,8 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="Screen Recorder" Height="700" Width="480"
-        MinWidth="440" MinHeight="680"
+        Title="Screen Recorder" Height="820" Width="480"
+        MinWidth="440" MinHeight="560"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource MaterialDesignPaper}"
         TextElement.Foreground="{DynamicResource MaterialDesignBody}"
@@ -115,6 +115,7 @@
             </DockPanel>
         </materialDesign:ColorZone>
 
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,20">
             <materialDesign:Card Padding="20" materialDesign:ElevationAssist.Elevation="Dp2">
                 <StackPanel>
@@ -132,16 +133,19 @@
                     </Grid>
 
                     <TextBlock Text="CAPTURE" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7"/>
-                    <StackPanel x:Name="ModePanel" Orientation="Horizontal" Margin="0,6,0,14">
-                        <RadioButton x:Name="ScreenModeRadio" Content="Screen" IsChecked="True" GroupName="CaptureMode" Margin="0,0,8,0"
+                    <WrapPanel x:Name="ModePanel" Margin="0,6,0,8">
+                        <RadioButton x:Name="ScreenModeRadio" Content="Screen" IsChecked="True" GroupName="CaptureMode" Margin="0,0,8,6"
                                      Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"/>
-                        <RadioButton x:Name="AreaModeRadio" Content="Area" GroupName="CaptureMode" Margin="0,0,8,0"
+                        <RadioButton x:Name="AreaModeRadio" Content="Area" GroupName="CaptureMode" Margin="0,0,8,6"
                                      Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"
                                      ToolTip="Record only a rectangle you select"/>
-                        <RadioButton x:Name="WebModeRadio" Content="Web session" GroupName="CaptureMode"
+                        <RadioButton x:Name="AppModeRadio" Content="App window" GroupName="CaptureMode" Margin="0,0,8,6"
+                                     Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"
+                                     ToolTip="Record one app's window on its own, even if other windows cover it"/>
+                        <RadioButton x:Name="WebModeRadio" Content="Web session" GroupName="CaptureMode" Margin="0,0,0,6"
                                      Style="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}" Checked="CaptureMode_Changed"
                                      ToolTip="Open a link (YouTube, a meeting or class URL) and record it"/>
-                    </StackPanel>
+                    </WrapPanel>
 
                     <StackPanel x:Name="ScreenPanel">
                         <ComboBox x:Name="ScreenComboBox" Margin="0,0,0,14" DisplayMemberPath="Label"
@@ -160,6 +164,41 @@
                         <TextBlock x:Name="AreaTextBlock" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center"
                                    Opacity="0.75" TextTrimming="CharacterEllipsis" Text="No area selected — whole screen"/>
                     </Grid>
+
+                    <StackPanel x:Name="AppPanel" Margin="0,0,0,14" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="WindowComboBox" DisplayMemberPath="Label"
+                                      Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                      materialDesign:HintAssist.Hint="Open app window to record"
+                                      DropDownOpened="WindowComboBox_DropDownOpened"
+                                      SelectionChanged="WindowComboBox_SelectionChanged"/>
+                            <Button x:Name="RefreshWindowsButton" Grid.Column="1" Style="{StaticResource MaterialDesignIconButton}"
+                                    Margin="6,0,0,0" ToolTip="Refresh the list" Click="RefreshWindowsButton_Click">
+                                <materialDesign:PackIcon Kind="Refresh"/>
+                            </Button>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="LaunchTextBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                     materialDesign:HintAssist.Hint="Or launch one: app name/path or link"
+                                     KeyDown="LaunchTextBox_KeyDown"/>
+                            <Button x:Name="LaunchButton" Grid.Column="1" Content="LAUNCH" Margin="10,0,0,0"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}" Click="LaunchButton_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="AppStatusTextBlock" Margin="2,8,0,0" Opacity="0.65" FontSize="12" TextWrapping="Wrap"
+                                   Text="Only the chosen window is recorded, even if other windows cover it. Minimized windows are restored when you press START."/>
+                        <CheckBox x:Name="AppAudioCheckBox" Content="Record only this app's audio" Margin="0,10,0,0"
+                                  Checked="AudioCheckBox_Changed" Unchecked="AudioCheckBox_Changed"/>
+                        <CheckBox x:Name="StopOnExitCheckBox" Content="Stop when the app closes" IsChecked="True" Margin="0,6,0,0"/>
+                        <CheckBox x:Name="CloseAppCheckBox" Content="Close the launched app when recording stops" IsEnabled="False" Margin="0,6,0,0"/>
+                    </StackPanel>
 
                     <StackPanel x:Name="WebPanel" Margin="0,0,0,14" Visibility="Collapsed">
                         <Grid>
@@ -204,6 +243,13 @@
                         <ProgressBar x:Name="MicLevelBar" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Height="6" Margin="0,3"/>
                     </Grid>
 
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                        <TextBlock Text="STOP AFTER" Style="{StaticResource MaterialDesignOverlineTextBlock}" Opacity="0.7" VerticalAlignment="Center"/>
+                        <TextBox x:Name="StopAfterTextBox" Width="52" Margin="12,0,8,0" TextAlignment="Center" MaxLength="4"
+                                 materialDesign:HintAssist.Hint="—" PreviewTextInput="StopAfterTextBox_PreviewTextInput"/>
+                        <TextBlock Text="minutes (empty = stop manually)" Opacity="0.65" FontSize="12" VerticalAlignment="Center"/>
+                    </StackPanel>
+
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
                         <Ellipse x:Name="StatusIndicator" Width="12" Height="12" Fill="Gray" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StatusTextBlock" Text="Idle" Margin="8,0,0,0" VerticalAlignment="Center" FontWeight="Medium"/>
@@ -222,5 +268,6 @@
             </materialDesign:Card>
 
         </StackPanel>
+        </ScrollViewer>
     </DockPanel>
 </Window>

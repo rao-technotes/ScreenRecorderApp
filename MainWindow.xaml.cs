@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -37,14 +38,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        _outputPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            $"Recording-{DateTime.Now:yyyyMMdd-HHmmss}.mp4");
+        _outputPath = NewDefaultOutputPath();
         OutputPathTextBox.Text = _outputPath;
 
         _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _elapsedTimer.Tick += (_, _) =>
-            ElapsedTextBlock.Text = (DateTime.Now - _recordingStarted).ToString(@"hh\:mm\:ss");
+        {
+            var elapsed = DateTime.Now - _recordingStarted;
+            ElapsedTextBlock.Text = elapsed.ToString(@"hh\:mm\:ss");
+            CheckAutoStop(elapsed);
+        };
 
         ScreenComboBox.ItemsSource = _monitors;
         ScreenComboBox.SelectedIndex = Math.Max(0, _monitors.FindIndex(m => m.Label.Contains("(main)")));
@@ -72,15 +75,23 @@ public partial class MainWindow : Window
             : PackIconKind.WindowMaximize;
     }
 
-    private enum CaptureMode { Screen, Area, Web }
+    private enum CaptureMode { Screen, Area, App, Web }
 
     private CaptureMode Mode =>
         AreaModeRadio.IsChecked == true ? CaptureMode.Area :
+        AppModeRadio.IsChecked == true ? CaptureMode.App :
         WebModeRadio.IsChecked == true ? CaptureMode.Web : CaptureMode.Screen;
 
     private Int32Rect? _region;          // selected area, in pixels relative to _regionDevice's monitor
     private string? _regionDevice;
     private BrowserWindow? _browserWindow;
+
+    private List<WindowInfo> _windows = new();
+    private IntPtr _launchedWindow;           // a window that appeared after LAUNCH; the only one "close when done" may close
+    private IntPtr _recordedWindow;           // the window being recorded (App mode)
+    private TimeSpan? _stopAfter;             // auto-stop limit captured when recording starts
+    private string? _stopReason;
+    private bool _outputPathIsCustom;
 
     private void ScreenComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -101,9 +112,15 @@ public partial class MainWindow : Window
             return;
 
         var mode = Mode;
-        ScreenPanel.Visibility = mode == CaptureMode.Web ? Visibility.Collapsed : Visibility.Visible;
+        ScreenPanel.Visibility = mode is CaptureMode.Screen or CaptureMode.Area ? Visibility.Visible : Visibility.Collapsed;
         AreaPanel.Visibility = mode == CaptureMode.Area ? Visibility.Visible : Visibility.Collapsed;
+        AppPanel.Visibility = mode == CaptureMode.App ? Visibility.Visible : Visibility.Collapsed;
         WebPanel.Visibility = mode == CaptureMode.Web ? Visibility.Visible : Visibility.Collapsed;
+
+        if (mode == CaptureMode.App)
+            RefreshWindows();
+
+        UpdateAudioCaption();
         UpdatePreview();
     }
 
@@ -181,6 +198,101 @@ public partial class MainWindow : Window
         SessionTextBlock.Text = "Session window is open. Sign in / pass any verification there, then press START.";
     }
 
+    private WindowInfo? SelectedWindow => WindowComboBox.SelectedItem as WindowInfo;
+
+    private void RefreshWindows()
+    {
+        var selected = SelectedWindow?.Handle;
+        _windows = WindowHelper.GetOpenWindows();
+        WindowComboBox.ItemsSource = _windows;
+        WindowComboBox.SelectedItem = _windows.FirstOrDefault(w => w.Handle == selected);
+    }
+
+    private void WindowComboBox_DropDownOpened(object? sender, EventArgs e) => RefreshWindows();
+
+    private void RefreshWindowsButton_Click(object sender, RoutedEventArgs e) => RefreshWindows();
+
+    private void WindowComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized)
+            return;
+
+        UpdateAudioCaption();
+        UpdatePreview();
+    }
+
+    private void LaunchTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+            LaunchButton_Click(sender, e);
+    }
+
+    /// <summary>Starts the app or link, waits for its window to appear, and selects it for recording.</summary>
+    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
+    {
+        string target = LaunchTextBox.Text.Trim();
+        if (target.Length == 0)
+            return;
+
+        var before = WindowHelper.GetOpenWindows().Select(w => w.Handle).ToHashSet();
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not launch \"{target}\":\n{ex.Message}", "Launch",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        LaunchButton.IsEnabled = false;
+        AppStatusTextBlock.Text = "Waiting for the app's window to appear…";
+
+        WindowInfo? found = null;
+        for (int i = 0; i < 40 && found is null; i++)
+        {
+            await Task.Delay(500);
+            found = WindowHelper.GetOpenWindows().FirstOrDefault(w => !before.Contains(w.Handle));
+        }
+
+        LaunchButton.IsEnabled = true;
+        RefreshWindows();
+
+        if (found is null)
+        {
+            AppStatusTextBlock.Text = "No new window appeared — choose it from the list instead.";
+            return;
+        }
+
+        WindowComboBox.SelectedItem = _windows.FirstOrDefault(w => w.Handle == found.Handle);
+        _launchedWindow = found.Handle;
+        CloseAppCheckBox.IsEnabled = true;
+        AppStatusTextBlock.Text = $"Launched: {found.Label}. Press START when ready.";
+    }
+
+    private void StopAfterTextBox_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e) =>
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    /// <summary>Runs once a second while recording: enforces the time limit and stops if the recorded app went away.</summary>
+    private void CheckAutoStop(TimeSpan elapsed)
+    {
+        if (_stopAfter is TimeSpan limit && elapsed >= limit)
+        {
+            _stopReason = $"Stopped automatically after {(int)limit.TotalMinutes} minute(s).";
+            StopRecording();
+            return;
+        }
+
+        if (Mode == CaptureMode.App && StopOnExitCheckBox.IsChecked == true &&
+            _recordedWindow != IntPtr.Zero && !WindowHelper.Exists(_recordedWindow))
+        {
+            _stopReason = "Stopped because the recorded app was closed.";
+            StopRecording();
+        }
+    }
+
     /// <summary>The desktop rectangle (physical pixels) the current mode records, used for the live preview.</summary>
     private bool TryGetCaptureRect(out Int32Rect rect)
     {
@@ -207,6 +319,20 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized)
             return;
 
+        IntPtr windowHandle = Mode switch
+        {
+            CaptureMode.App => SelectedWindow?.Handle ?? IntPtr.Zero,
+            CaptureMode.Web => _browserWindow?.Handle ?? IntPtr.Zero,
+            _ => IntPtr.Zero
+        };
+
+        if (Mode is CaptureMode.App or CaptureMode.Web)
+        {
+            // The window's own pixels, so the preview is right even when the recorder or another window covers it.
+            PreviewImage.Source = windowHandle == IntPtr.Zero ? null : ScreenCapture.CaptureWindow(windowHandle, 480);
+            return;
+        }
+
         PreviewImage.Source = TryGetCaptureRect(out var rect)
             ? ScreenCapture.Capture(rect.X, rect.Y, rect.Width, rect.Height, 480)
             : null;
@@ -224,10 +350,16 @@ public partial class MainWindow : Window
         return new AudioDevices(loopback?.DeviceName, loopback?.FriendlyName, capture?.DeviceName, capture?.FriendlyName);
     }
 
+    /// <summary>The process whose audio alone should be recorded, when "only this app's audio" applies.</summary>
+    private WindowInfo? PerAppAudioTarget =>
+        Mode == CaptureMode.App && AppAudioCheckBox.IsChecked == true ? SelectedWindow : null;
+
     private List<AudioSourceBase> BuildAudioSources(AudioDevices devices)
     {
         var sources = new List<AudioSourceBase>();
-        if (SystemAudioCheckBox.IsChecked == true && devices.LoopbackName is not null)
+        if (PerAppAudioTarget is WindowInfo app)
+            sources.Add(new ProcessAudioSource { ProcessId = app.ProcessId });
+        else if (SystemAudioCheckBox.IsChecked == true && devices.LoopbackName is not null)
             sources.Add(new LoopbackAudioSource { DeviceName = devices.LoopbackName });
         if (MicrophoneCheckBox.IsChecked == true && devices.CaptureName is not null)
             sources.Add(new CaptureAudioSource { DeviceName = devices.CaptureName });
@@ -237,14 +369,20 @@ public partial class MainWindow : Window
     private void UpdateAudioCaption()
     {
         var parts = new List<string>();
-        if (SystemAudioCheckBox.IsChecked == true)
+        if (PerAppAudioTarget is WindowInfo app)
+            parts.Add($"App only: {app.ProcessName}");
+        else if (Mode == CaptureMode.App && AppAudioCheckBox.IsChecked == true)
+            parts.Add("App only: pick a window first");
+        else if (SystemAudioCheckBox.IsChecked == true)
             parts.Add($"System: {_audioDevices.LoopbackLabel ?? "no device"}");
         if (MicrophoneCheckBox.IsChecked == true)
             parts.Add($"Mic: {_audioDevices.CaptureLabel ?? "no device"}");
         AudioDevicesTextBlock.Text = parts.Count > 0 ? string.Join('\n', parts) : "Audio off";
 
+        // The level meter reads the whole playback device, so it is hidden when only one app's audio is recorded.
         SystemMeterLabel.Visibility = SystemLevelBar.Visibility =
-            SystemAudioCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SystemAudioCheckBox.IsChecked == true && !(Mode == CaptureMode.App && AppAudioCheckBox.IsChecked == true)
+                ? Visibility.Visible : Visibility.Collapsed;
         MicMeterLabel.Visibility = MicLevelBar.Visibility =
             MicrophoneCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         RefreshMeterDevices();
@@ -371,6 +509,9 @@ public partial class MainWindow : Window
             case CaptureMode.Web:
                 return new WindowRecordingSource(_browserWindow!.Handle);
 
+            case CaptureMode.App:
+                return new WindowRecordingSource(_recordedWindow);
+
             default:
                 return new DisplayRecordingSource(monitor.DeviceName);
         }
@@ -405,6 +546,14 @@ public partial class MainWindow : Window
         SelectAreaButton.IsEnabled = idle;
         UrlTextBox.IsEnabled = idle;
         OpenSessionButton.IsEnabled = idle;
+        WindowComboBox.IsEnabled = idle;
+        RefreshWindowsButton.IsEnabled = idle;
+        LaunchTextBox.IsEnabled = idle;
+        LaunchButton.IsEnabled = idle;
+        AppAudioCheckBox.IsEnabled = idle;
+        StopOnExitCheckBox.IsEnabled = idle;
+        CloseAppCheckBox.IsEnabled = idle && _launchedWindow != IntPtr.Zero;
+        StopAfterTextBox.IsEnabled = idle;
         SystemAudioCheckBox.IsEnabled = idle;
         MicrophoneCheckBox.IsEnabled = idle;
         PauseButton.IsEnabled = !idle;
@@ -482,6 +631,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true)
         {
             _outputPath = dialog.FileName;
+            _outputPathIsCustom = true;
             OutputPathTextBox.Text = _outputPath;
         }
     }
@@ -493,6 +643,20 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Press SELECT AREA and drag over the part of the screen to record.",
                 "Area recording", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
+        }
+
+        if (Mode == CaptureMode.App)
+        {
+            if (SelectedWindow is not WindowInfo target || !WindowHelper.Exists(target.Handle))
+            {
+                MessageBox.Show(this, "Choose an open app window (or launch one) first.",
+                    "App window", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            // A minimized window has nothing to capture.
+            WindowHelper.RestoreIfMinimized(target.Handle);
+            _recordedWindow = target.Handle;
         }
 
         if (Mode == CaptureMode.Web)
@@ -532,6 +696,10 @@ public partial class MainWindow : Window
         _recorder.Record(_outputPath);
 
         _recordingStarted = DateTime.Now;
+        _stopReason = null;
+        _stopAfter = int.TryParse(StopAfterTextBox.Text, out int minutes) && minutes > 0
+            ? TimeSpan.FromMinutes(minutes)
+            : null;
         _elapsedTimer.Start();
 
         SetRecordingControlsEnabled(idle: false);
@@ -556,13 +724,38 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopButton_Click(object sender, RoutedEventArgs e)
+    private void StopButton_Click(object sender, RoutedEventArgs e) => StopRecording();
+
+    private void StopRecording()
     {
+        if (!_elapsedTimer.IsEnabled && _recorder?.Status is not (RecorderStatus.Recording or RecorderStatus.Paused))
+            return; // already stopped (e.g. the timer and the button raced)
+
         _recorder?.Stop();
         _elapsedTimer.Stop();
 
+        // Only ever closes a window this recorder launched itself, and asks nicely (like clicking X).
+        if (Mode == CaptureMode.App && CloseAppCheckBox.IsChecked == true &&
+            _launchedWindow != IntPtr.Zero && _recordedWindow == _launchedWindow)
+        {
+            WindowHelper.RequestClose(_launchedWindow);
+            _launchedWindow = IntPtr.Zero;
+            CloseAppCheckBox.IsChecked = false;
+        }
+
         SetRecordingControlsEnabled(idle: true);
+
+        // A fixed name would make the next recording overwrite this one.
+        if (!_outputPathIsCustom)
+        {
+            _outputPath = NewDefaultOutputPath();
+            OutputPathTextBox.Text = _outputPath;
+        }
     }
+
+    private static string NewDefaultOutputPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+        $"Recording-{DateTime.Now:yyyyMMdd-HHmmss}.mp4");
 
     private void Recorder_OnStatusChanged(object? sender, RecordingStatusEventArgs e)
     {
@@ -586,7 +779,7 @@ public partial class MainWindow : Window
             StatusTextBlock.Text = "Idle";
             StatusIndicator.Fill = Brushes.Gray;
             ElapsedTextBlock.Text = "00:00:00";
-            MessageBox.Show(this, $"Recording saved to:\n{e.FilePath}", "Recording Complete",
+            MessageBox.Show(this, $"Recording saved to:\n{e.FilePath}" + (_stopReason is null ? "" : $"\n\n{_stopReason}"), "Recording Complete",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         });
     }
