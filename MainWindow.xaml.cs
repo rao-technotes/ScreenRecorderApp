@@ -565,8 +565,75 @@ public partial class MainWindow : Window
             PauseButton.Content = "PAUSE";
     }
 
+    private BackgroundJobManager? _jobs;
+    private TasksWindow? _tasksWindow;
+    private DispatcherTimer? _badgeTimer;
+    private bool _exitAfterJobs;
+
+    private BackgroundJobManager Jobs
+    {
+        get
+        {
+            if (_jobs is null)
+            {
+                _jobs = new BackgroundJobManager { SessionBrowser = () => _browserWindow };
+
+                // The header badge shows how many background recordings are still running or waiting.
+                _badgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _badgeTimer.Tick += (_, _) =>
+                {
+                    int active = _jobs.ActiveCount;
+                    TasksBadge.Badge = active > 0 ? active.ToString() : null;
+                };
+                _badgeTimer.Start();
+            }
+
+            return _jobs;
+        }
+    }
+
+    private void TasksButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tasksWindow is not null)
+        {
+            if (_tasksWindow.WindowState == WindowState.Minimized)
+                _tasksWindow.WindowState = WindowState.Normal;
+            _tasksWindow.Activate();
+            return;
+        }
+
+        _tasksWindow = new TasksWindow(Jobs) { Owner = this };
+        _tasksWindow.Closed += (_, _) => _tasksWindow = null;
+        _tasksWindow.Show();
+    }
+
+    protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (_exitAfterJobs || _jobs is null || _jobs.ActiveCount == 0)
+            return;
+
+        e.Cancel = true;
+        var answer = MessageBox.Show(this,
+            $"{_jobs.ActiveCount} background recording(s) are still running or waiting.\n\n" +
+            "Stop them, save what was recorded, and exit?",
+            "Background recordings", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        // Let the encoders finish their files first; closing now would cut recordings off mid-write.
+        _exitAfterJobs = true;
+        IsEnabled = false;
+        _jobs.StopAll();
+        await _jobs.WaitUntilIdleAsync(TimeSpan.FromSeconds(60));
+        Close();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        _badgeTimer?.Stop();
+        _tasksWindow?.Close();
         _browserWindow?.Close();
         base.OnClosed(e);
     }

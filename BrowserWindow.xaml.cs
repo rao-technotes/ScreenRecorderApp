@@ -52,6 +52,19 @@ public partial class BrowserWindow : Window
         };
     }
 
+    /// <summary>
+    /// Copies this browser's cookies into memory so background recordings can reuse the sign-in. Nothing is written to disk.
+    /// </summary>
+    public async Task<List<CookieSnapshot>> GetCookiesAsync()
+    {
+        if (WebView.CoreWebView2 is null)
+            return new List<CookieSnapshot>();
+
+        var all = await WebView.CoreWebView2.CookieManager.GetCookiesAsync(null);
+        return all.Select(c => new CookieSnapshot(
+            c.Name, c.Value, c.Domain, c.Path, c.Expires, c.IsSession, c.IsHttpOnly, c.IsSecure, c.SameSite)).ToList();
+    }
+
     /// <summary>Accepts "youtube.com/..." as well as full links, but only ever navigates to http(s).</summary>
     public static bool TryNormalizeUrl(string input, out Uri uri)
     {

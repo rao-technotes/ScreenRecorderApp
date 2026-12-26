@@ -70,6 +70,13 @@
 
                 <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Stretch"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <materialDesign:Badged x:Name="TasksBadge" VerticalAlignment="Center" Margin="0,0,10,0" BadgePlacementMode="TopRight">
+                        <Button x:Name="TasksButton" Style="{StaticResource MaterialDesignIconButton}" Width="36" Height="36" Padding="0"
+                                Click="TasksButton_Click" ToolTip="Background recordings"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=materialDesign:ColorZone}, Path=Foreground}">
+                            <materialDesign:PackIcon Kind="LayersTripleOutline" Width="20" Height="20"/>
+                        </Button>
+                    </materialDesign:Badged>
                     <materialDesign:PopupBox x:Name="ThemePopup" StaysOpen="True" PlacementMode="BottomAndAlignRightEdges"
                                              VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Theme"
                                              Foreground="{Binding RelativeSource={RelativeSource AncestorType=materialDesign:ColorZone}, Path=Foreground}">
