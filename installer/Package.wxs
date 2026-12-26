@@ -1,0 +1,48 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package Name="Screen Recorder"
+           Manufacturer="rao-technotes"
+           Version="$(Version)"
+           UpgradeCode="6E0F7D8A-3C1B-4B7E-9A52-2F8D4C1E7A90"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <SummaryInformation Description="Screen recorder with parallel background recording of web links" />
+
+    <!-- Installing a newer version replaces the old one; installing an older one is refused. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Screen Recorder is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/rao-technotes/ScreenRecorderApp" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Screen Recorder">
+
+        <!-- The exe gets its own component so the shortcuts can point at it; everything else is picked up by wildcard. -->
+        <Component Id="MainExecutable" Guid="*">
+          <File Id="ScreenRecorderExe" Source="!(bindpath.Publish)\ScreenRecorderApp.exe" KeyPath="yes" />
+        </Component>
+
+        <!-- Shortcuts are per-user items, so Windows Installer wants them in their own component keyed on a registry value. -->
+        <Component Id="Shortcuts" Guid="*">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Screen Recorder"
+                    Description="Record your screen, an app window or web links in the background"
+                    Target="[INSTALLFOLDER]ScreenRecorderApp.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Screen Recorder"
+                    Target="[INSTALLFOLDER]ScreenRecorderApp.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
+          <RegistryValue Root="HKCU" Key="Software\rao-technotes\ScreenRecorder" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+
+        <Files Include="!(bindpath.Publish)\**">
+          <Exclude Files="!(bindpath.Publish)\ScreenRecorderApp.exe" />
+          <Exclude Files="!(bindpath.Publish)\*.pdb" />
+        </Files>
+
+      </Directory>
+    </StandardDirectory>
+
+  </Package>
+
+</Wix>

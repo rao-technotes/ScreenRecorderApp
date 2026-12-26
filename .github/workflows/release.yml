@@ -1,0 +1,66 @@
+name: Build installer
+
+# Free on public repositories. Push a tag like v1.0.0 to build the MSI and publish it as a GitHub Release;
+# or run it by hand from the Actions tab to get the MSI as a downloadable build artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to attach the MSI to a release
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          } else {
+            $v = "0.0.$($env:GITHUB_RUN_NUMBER)"   # manual runs: a test build, never a release
+          }
+          if ($v -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "Tag '$env:GITHUB_REF_NAME' is not a version like v1.2.3" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Self-contained: the installed app brings its own .NET, so users don't need to install anything first.
+      - name: Publish the app
+        run: >
+          dotnet publish ScreenRecorderApp.csproj -c Release -r win-x64 --self-contained true
+          -p:Version=${{ steps.version.outputs.version }} -o publish
+
+      - name: Build the MSI
+        run: >
+          dotnet build installer/Installer.wixproj -c Release
+          -p:Version=${{ steps.version.outputs.version }} -p:PublishFolder=${{ github.workspace }}\publish
+
+      - name: Locate the MSI
+        id: msi
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem installer -Recurse -Filter *.msi | Select-Object -First 1
+          if (-not $f) { throw "No MSI was produced" }
+          "path=$($f.FullName)" >> $env:GITHUB_OUTPUT
+          "name=$($f.Name)" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.msi.outputs.name }}
+          path: ${{ steps.msi.outputs.path }}
+          if-no-files-found: error
+
+      - name: Attach to the GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.msi.outputs.path }}
+          generate_release_notes: true
