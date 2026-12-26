@@ -15,11 +15,20 @@ public static class ScreenCapture
         if (width <= 0 || height <= 0)
             return null;
 
-        using var full = new Drawing.Bitmap(width, height);
-        using (var g = Drawing.Graphics.FromImage(full))
-            g.CopyFromScreen(left, top, 0, 0, full.Size);
+        try
+        {
+            using var full = new Drawing.Bitmap(width, height);
+            using (var g = Drawing.Graphics.FromImage(full))
+                g.CopyFromScreen(left, top, 0, 0, full.Size);
 
-        return ToBitmapSource(full, outputWidth);
+            return ToBitmapSource(full, outputWidth);
+        }
+        catch (ExternalException)
+        {
+            // "The handle is invalid" while the display is off (Modern Standby) or the desktop is locked.
+            // This runs on a UI timer; letting it escape would kill the app, and any recording with it.
+            return null;
+        }
     }
 
     /// <summary>
@@ -30,22 +39,29 @@ public static class ScreenCapture
         if (!MonitorHelper.TryGetWindowBounds(hwnd, out var bounds))
             return null;
 
-        using var full = new Drawing.Bitmap(bounds.Width, bounds.Height);
-        using (var g = Drawing.Graphics.FromImage(full))
+        try
         {
-            IntPtr dc = g.GetHdc();
-            try
+            using var full = new Drawing.Bitmap(bounds.Width, bounds.Height);
+            using (var g = Drawing.Graphics.FromImage(full))
             {
-                if (!PrintWindow(hwnd, dc, PrintWindowRenderFullContent))
-                    return null;
+                IntPtr dc = g.GetHdc();
+                try
+                {
+                    if (!PrintWindow(hwnd, dc, PrintWindowRenderFullContent))
+                        return null;
+                }
+                finally
+                {
+                    g.ReleaseHdc(dc);
+                }
             }
-            finally
-            {
-                g.ReleaseHdc(dc);
-            }
-        }
 
-        return ToBitmapSource(full, outputWidth);
+            return ToBitmapSource(full, outputWidth);
+        }
+        catch (ExternalException)
+        {
+            return null; // same reasons as Capture: the preview must never take the app down
+        }
     }
 
     private static BitmapSource ToBitmapSource(Drawing.Bitmap full, int? outputWidth)
