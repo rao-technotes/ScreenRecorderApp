@@ -138,6 +138,54 @@ public partial class TasksWindow : Window
         }
     }
 
+    /// <summary>Reads the page named in the box, lets the user tick the lessons, and puts the ticked links in the box.</summary>
+    private async void FindLinksButton_Click(object sender, RoutedEventArgs e)
+    {
+        var first = LinksTextBox.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (first is null || !BrowserWindow.TryNormalizeUrl(first, out var page))
+        {
+            MessageBox.Show(this, "Type or paste the address of the page that lists the videos in the box first, then press this button.",
+                "Find links", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        bool share = ShareSignInCheckBox.IsChecked == true;
+        if (share && _manager.SessionBrowser?.Invoke() is null)
+        {
+            MessageBox.Show(this, "Open the Web session window and sign in first, or untick the sign-in option.",
+                "Find links", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string previousHint = HintTextBlock.Text;
+        FindLinksButton.IsEnabled = false;
+        AddButton.IsEnabled = false;
+        HintTextBlock.Text = "Reading the page and its links… this can take up to a minute.";
+
+        try
+        {
+            IReadOnlyList<CookieSnapshot>? cookies = null;
+            if (share && _manager.SessionBrowser?.Invoke() is BrowserWindow session)
+                cookies = await session.GetCookiesAsync();
+
+            var result = await LinkFinder.FindAsync(page, cookies, CancellationToken.None);
+
+            var picker = new LinkPickerWindow(page, result) { Owner = this };
+            if (picker.ShowDialog() == true)
+                LinksTextBox.Text = string.Join(Environment.NewLine, picker.Selected.Select(u => u.ToString()));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "The page could not be read:\n" + ex.Message, "Find links", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            HintTextBlock.Text = previousHint;
+            FindLinksButton.IsEnabled = true;
+            AddButton.IsEnabled = true;
+        }
+    }
+
     private void ParallelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ParallelComboBox.SelectedItem is int n && _manager is not null)

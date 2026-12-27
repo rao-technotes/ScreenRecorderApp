@@ -112,7 +112,10 @@ public partial class JobBrowserWindow : Window
     /// <summary>Set if the browser or the page crashed, so the job can fail with a reason instead of recording a frozen frame.</summary>
     public string? FailureReason { get; private set; }
 
-    public async Task StartAsync(Uri uri, IReadOnlyList<CookieSnapshot>? cookies, CancellationToken ct)
+    /// <summary>Video and stream addresses the page loaded (like a download manager's detector); only filled when asked for.</summary>
+    public List<string> MediaSeen { get; } = new();
+
+    public async Task StartAsync(Uri uri, IReadOnlyList<CookieSnapshot>? cookies, CancellationToken ct, bool sniffMedia = false)
     {
         WebView.CreationProperties = new CoreWebView2CreationProperties
         {
@@ -148,6 +151,31 @@ public partial class JobBrowserWindow : Window
                 FailureReason = $"The page's browser crashed ({e.ProcessFailedKind}).";
         };
         core.FrameCreated += (_, e) => TrackFrame(e.Frame);
+
+        if (sniffMedia)
+        {
+            core.WebResourceResponseReceived += (_, e) =>
+            {
+                try
+                {
+                    string type = e.Response.Headers.Contains("Content-Type") ? e.Response.Headers.GetHeader("Content-Type") : "";
+                    string url = e.Request.Uri;
+                    string path = url.Split('?')[0];
+                    bool media = type.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
+                        || type.Contains("mpegurl", StringComparison.OrdinalIgnoreCase)
+                        || type.Contains("dash+xml", StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(".mpd", StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
+                    if (media && MediaSeen.Count < 30 && !MediaSeen.Contains(path))
+                        MediaSeen.Add(path);
+                }
+                catch (Exception)
+                {
+                    // a response without readable headers is simply not interesting
+                }
+            };
+        }
 
         if (cookies is { Count: > 0 })
         {
@@ -230,6 +258,64 @@ public partial class JobBrowserWindow : Window
 
         // Embedded course players live in frames; prefer whichever video is actually moving.
         return results.OrderByDescending(r => r.Playing).FirstOrDefault() ?? PlaybackProbe.None;
+    }
+
+    /// <summary>Scrolls to the bottom until the page stops growing, so lazily loaded lists are complete.</summary>
+    public async Task ScrollThroughPageAsync(CancellationToken ct)
+    {
+        var core = WebView.CoreWebView2;
+        double last = -1;
+        for (int i = 0; i < 12; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            string result = await core.ExecuteScriptAsync(
+                "(() => { window.scrollTo(0, document.documentElement.scrollHeight); return document.documentElement.scrollHeight; })()");
+            await Task.Delay(700, ct);
+            if (double.TryParse(result, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h))
+            {
+                if (h == last)
+                    break;
+                last = h;
+            }
+        }
+
+        await core.ExecuteScriptAsync("window.scrollTo(0, 0)");
+    }
+
+    /// <summary>Every link on the page (and inside embedded frames) with the text a person would see for it.</summary>
+    public async Task<List<(string Href, string Text)>> CollectLinksAsync()
+    {
+        const string script = """
+            (() => Array.from(document.querySelectorAll('a[href]')).map(a => ({
+              href: a.href,
+              text: (a.innerText || a.title || a.getAttribute('aria-label') || (a.querySelector('img') && a.querySelector('img').alt) || '')
+                      .replace(/\s+/g, ' ').trim().slice(0, 140)
+            })))()
+            """;
+
+        var found = new List<(string, string)>();
+        var core = WebView.CoreWebView2;
+
+        async Task Run(Func<Task<string>> execute)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(await execute());
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                    return;
+                foreach (var item in doc.RootElement.EnumerateArray())
+                    found.Add((item.GetProperty("href").GetString() ?? "", item.GetProperty("text").GetString() ?? ""));
+            }
+            catch (Exception)
+            {
+                // a frame that went away mid-call
+            }
+        }
+
+        await Run(() => core.ExecuteScriptAsync(script));
+        foreach (var frame in _frames.ToArray())
+            await Run(() => frame.ExecuteScriptAsync(script));
+        return found;
     }
 
     private static PlaybackProbe Parse(string json)

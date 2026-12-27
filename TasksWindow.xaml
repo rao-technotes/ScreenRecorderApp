@@ -60,7 +60,11 @@
                          Style="{StaticResource MaterialDesignOutlinedTextBox}"
                          materialDesign:HintAssist.Hint="Paste links here, one per line (YouTube, course lessons, …)"/>
 
-                <Grid Margin="0,12,0,0">
+                <Button x:Name="FindLinksButton" Content="FIND LINKS ON A PAGE…" HorizontalAlignment="Left" Margin="0,6,0,0"
+                        Style="{StaticResource MaterialDesignFlatButton}" Click="FindLinksButton_Click"
+                        ToolTip="Put the address of a page that lists many videos in the box above, then press this. The app reads the page's links and lets you pick which ones to record."/>
+
+                <Grid Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
